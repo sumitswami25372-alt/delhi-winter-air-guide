@@ -21,7 +21,7 @@ export function ForecastChart({ points }: { points: HourlyPoint[] }) {
         table follows.
       </figcaption>
       <div className="h-48 w-full" aria-hidden="true">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={180}>
           <BarChart data={data} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
             <XAxis
               dataKey="hour"
@@ -54,7 +54,7 @@ export function ForecastChart({ points }: { points: HourlyPoint[] }) {
         </ResponsiveContainer>
       </div>
       <details className="mt-2 text-sm">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-md px-1 text-muted-foreground hover:text-foreground">
           Show forecast as a table
         </summary>
         <div className="mt-2 max-h-64 overflow-auto">

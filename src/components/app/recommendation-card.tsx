@@ -29,7 +29,7 @@ export function RecommendationCard({
         </span>
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+            "rounded-full px-2 py-0.5 text-xs font-semibold",
             rec.priority === 1
               ? "bg-ember text-ember-foreground"
               : "bg-secondary text-secondary-foreground",
@@ -54,7 +54,7 @@ export function RecommendationCard({
               <span className="font-mono">{rec.impact.value}</span>
             </p>
             {rec.impact.formula ? (
-              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
                 <span className="sr-only">Calculation: </span>
                 {rec.impact.formula}
               </p>

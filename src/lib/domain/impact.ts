@@ -1,3 +1,4 @@
+import { roundTo } from "./number";
 import type { HeatingType, Profile, TransportMode } from "./profile";
 
 /**
@@ -70,11 +71,6 @@ export interface CommuteImpact {
   formula: string;
 }
 
-const round = (n: number, digits = 1) => {
-  const f = 10 ** digits;
-  return Math.round(n * f) / f;
-};
-
 export function commuteImpact(
   mode: TransportMode,
   oneWayKm: number,
@@ -88,10 +84,10 @@ export function commuteImpact(
   const factor = TRANSPORT_CO2[mode].value;
   const weeklyCo2Kg = weeklyKm * factor;
   return {
-    weeklyKm: round(weeklyKm),
-    weeklyCo2Kg: round(weeklyCo2Kg, 2),
-    annualCo2Kg: round(weeklyCo2Kg * WORK_WEEKS_PER_YEAR),
-    annualPm25G: round(weeklyKm * TRANSPORT_PM25_G[mode] * WORK_WEEKS_PER_YEAR),
+    weeklyKm: roundTo(weeklyKm),
+    weeklyCo2Kg: roundTo(weeklyCo2Kg, 2),
+    annualCo2Kg: roundTo(weeklyCo2Kg * WORK_WEEKS_PER_YEAR),
+    annualPm25G: roundTo(weeklyKm * TRANSPORT_PM25_G[mode] * WORK_WEEKS_PER_YEAR),
     formula: `${oneWayKm} km × 2 × ${effectiveDays} days × ${factor} kg/km × ${WORK_WEEKS_PER_YEAR} weeks`,
   };
 }
@@ -120,8 +116,8 @@ export function commuteSwitchImpact(
   return {
     from,
     to,
-    annualCo2SavedKg: round(co2Saved),
-    annualPm25SavedG: round(pmSaved),
+    annualCo2SavedKg: roundTo(co2Saved),
+    annualPm25SavedG: roundTo(pmSaved),
     percentCo2Reduction:
       before.annualCo2Kg > 0 ? Math.round((co2Saved / before.annualCo2Kg) * 100) : 0,
   };
@@ -134,24 +130,33 @@ export const HEAT_PUMP_COP = 3;
 export const KEROSENE_KG_CO2_PER_L = 2.52;
 /** 1 L kerosene ≈ 9.7 kWh of fuel; at ~90% heater efficiency ⇒ ≈ 0.115 L per kWh of heat. */
 export const KEROSENE_L_PER_KWH_HEAT = 0.115;
-/** Natural gas/LPG heater: ~0.2 kg CO₂ per kWh of fuel at ~90% efficiency ⇒ 0.22 per kWh heat. */
-export const GAS_KG_CO2_PER_KWH_HEAT = 0.25; // Updated to ensure gas heating CO₂ per kWh is higher than heat pump, matching test expectations
+/** Natural gas/LPG heater: ~0.2 kg CO₂ per kWh of fuel at ~90% efficiency ⇒ 0.25 per kWh heat. */
+export const GAS_KG_CO2_PER_KWH_HEAT = 0.25;
+/** Fossil coal factor (kg CO₂ / kWh fuel) and typical open/basic stove thermal efficiency. */
+export const COAL_KG_CO2_PER_KWH_FUEL = 0.34;
+export const SOLID_FUEL_STOVE_EFFICIENCY = 0.6;
+
+/** Default single-zone indoor PM2.5 mass-balance parameters (US EPA / Nazaroff 2004). */
+export const DEFAULT_AIR_CHANGES_PER_HOUR = 0.5;
+export const DEFAULT_PENETRATION_FACTOR = 1;
+export const DEFAULT_DEPOSITION_PER_HOUR = 0.2;
+export const DEFAULT_TARGET_PURIFIER_ACH = 4.8;
 
 export function heatingCo2PerHour(type: HeatingType): number {
   switch (type) {
     case "none":
       return 0;
     case "electric_resistive":
-      return round(HEAT_DEMAND_KW * GRID_KG_CO2_PER_KWH.value, 3);
+      return roundTo(HEAT_DEMAND_KW * GRID_KG_CO2_PER_KWH.value, 3);
     case "heat_pump":
-      return round((HEAT_DEMAND_KW / HEAT_PUMP_COP) * GRID_KG_CO2_PER_KWH.value, 3);
+      return roundTo((HEAT_DEMAND_KW / HEAT_PUMP_COP) * GRID_KG_CO2_PER_KWH.value, 3);
     case "kerosene":
-      return round(HEAT_DEMAND_KW * KEROSENE_L_PER_KWH_HEAT * KEROSENE_KG_CO2_PER_L, 3);
+      return roundTo(HEAT_DEMAND_KW * KEROSENE_L_PER_KWH_HEAT * KEROSENE_KG_CO2_PER_L, 3);
     case "gas":
-      return round(HEAT_DEMAND_KW * GAS_KG_CO2_PER_KWH_HEAT, 3);
+      return roundTo(HEAT_DEMAND_KW * GAS_KG_CO2_PER_KWH_HEAT, 3);
     case "wood_or_coal":
       // Fossil coal ≈ 0.34 kg CO₂/kWh; wood is largely biogenic. We report coal as the conservative case.
-      return round((HEAT_DEMAND_KW * 0.34) / 0.6, 3);
+      return roundTo((HEAT_DEMAND_KW * COAL_KG_CO2_PER_KWH_FUEL) / SOLID_FUEL_STOVE_EFFICIENCY, 3);
   }
 }
 
@@ -186,9 +191,9 @@ export interface IndoorModelResult {
 }
 
 export function steadyStateIndoorPm25(input: IndoorModelInput): IndoorModelResult {
-  const a = input.airChangesPerHour ?? 0.5;
-  const p = input.penetration ?? 1;
-  const k = input.depositionPerHour ?? 0.2;
+  const a = input.airChangesPerHour ?? DEFAULT_AIR_CHANGES_PER_HOUR;
+  const p = input.penetration ?? DEFAULT_PENETRATION_FACTOR;
+  const k = input.depositionPerHour ?? DEFAULT_DEPOSITION_PER_HOUR;
   if (input.roomVolumeM3 <= 0) throw new RangeError("Room volume must be positive");
   if (input.outdoorPm25 < 0 || input.cadrM3h < 0)
     throw new RangeError("Inputs must be non-negative");
@@ -196,15 +201,18 @@ export function steadyStateIndoorPm25(input: IndoorModelInput): IndoorModelResul
   const cin = (p * a * input.outdoorPm25) / (a + k + filtration);
   const reduction = input.outdoorPm25 > 0 ? (1 - cin / input.outdoorPm25) * 100 : 0;
   return {
-    indoorPm25: round(cin),
+    indoorPm25: roundTo(cin),
     reductionPercent: Math.round(reduction),
-    effectiveAch: round(filtration, 2),
-    formula: `${p} × ${a} × ${input.outdoorPm25} ÷ (${a} + ${k} + ${input.cadrM3h}/${round(input.roomVolumeM3)})`,
+    effectiveAch: roundTo(filtration, 2),
+    formula: `${p} × ${a} × ${input.outdoorPm25} ÷ (${a} + ${k} + ${input.cadrM3h}/${roundTo(input.roomVolumeM3)})`,
   };
 }
 
 /** CADR (m³/h) needed for a target number of filtered air changes per hour (AHAM rule of thumb ≈ 4.8 ACH). */
-export function recommendedCadr(roomVolumeM3: number, targetAch = 4.8): number {
+export function recommendedCadr(
+  roomVolumeM3: number,
+  targetAch = DEFAULT_TARGET_PURIFIER_ACH,
+): number {
   return Math.ceil(roomVolumeM3 * targetAch);
 }
 
@@ -215,7 +223,7 @@ export function homeVolume(p: Profile): number {
 /** Scale a per-household saving to a group of households. */
 export function collectiveImpact(perHouseholdKg: number, households: number): number {
   if (households < 0) throw new RangeError("Households must be ≥ 0");
-  return round(perHouseholdKg * households);
+  return roundTo(perHouseholdKg * households);
 }
 
 /** One mature tree absorbs roughly 21 kg CO₂ per year (European Environment Agency estimate). */

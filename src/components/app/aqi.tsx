@@ -1,6 +1,6 @@
-import { categorizeAqi, type AqiLevel } from "@/lib/domain/aqi";
+import { categorizeAqi } from "@/lib/domain/aqi";
 import { cn } from "@/lib/utils";
-import { AQI_CLASSES, AQI_FILL_VAR, AQI_SCALE } from "@/lib/ui/constants";
+import { AQI_CLASSES, AQI_SCALE } from "@/lib/ui/constants";
 
 export function AqiBadge({ aqi, className }: { aqi: number; className?: string }) {
   const cat = categorizeAqi(aqi);
@@ -27,9 +27,9 @@ export function AqiScale({ current }: { current: number }) {
           key={s.level}
           aria-current={s.level === active ? "true" : undefined}
           className={cn(
-            "rounded-md px-2 py-1.5 text-[11px] leading-tight",
+            "rounded-md px-2 py-1.5 text-xs leading-tight",
             AQI_CLASSES[s.level],
-            s.level === active ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : "opacity-70",
+            s.level === active ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : "opacity-75",
           )}
         >
           <span className="block font-semibold">{s.label}</span>

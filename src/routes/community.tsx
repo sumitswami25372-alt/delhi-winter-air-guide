@@ -6,15 +6,17 @@ import { PageHeader } from "@/components/app/site-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAirQuality } from "@/hooks/use-air-quality";
-import { findCleanestWindow } from "@/lib/domain/aqi";
+import { findNext24hCleanestWindow } from "@/lib/domain/aqi";
 import {
   buildAlertMessage,
   COMMUNITY_ACTIONS,
   communityTotal,
   type CommunityActionId,
 } from "@/lib/domain/community";
+import { clampInt } from "@/lib/domain/number";
 import { formatHour } from "@/lib/domain/recommendations";
 import { useProfile } from "@/lib/profile-store";
 
@@ -56,7 +58,7 @@ function CommunityPage() {
   const [action, setAction] = useState<CommunityActionId>("car-free-2days");
   const result = communityTotal(action, households);
 
-  const w = air.data ? findCleanestWindow(air.data.hourly.slice(0, 24), 2) : null;
+  const w = air.data ? findNext24hCleanestWindow(air.data.hourly) : null;
   const message = air.data
     ? buildAlertMessage(
         profile.location.name,
@@ -102,18 +104,17 @@ function CommunityPage() {
           <div className="mt-4 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor={ids.action}>Shared action</Label>
-              <select
+              <NativeSelect
                 id={ids.action}
                 value={action}
                 onChange={(e) => setAction(e.target.value as CommunityActionId)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 {COMMUNITY_ACTIONS.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor={ids.households}>Number of households taking part</Label>
@@ -123,11 +124,7 @@ function CommunityPage() {
                 min={1}
                 max={100000}
                 value={households}
-                onChange={(e) =>
-                  setHouseholds(
-                    Math.min(100000, Math.max(0, Math.round(Number(e.target.value) || 0))),
-                  )
-                }
+                onChange={(e) => setHouseholds(clampInt(e.target.value, 0, 100000, 0))}
               />
             </div>
           </div>
@@ -139,7 +136,7 @@ function CommunityPage() {
             <p className="mt-1 text-sm">
               ≈ the yearly uptake of {result.trees.toLocaleString("en-IN")} mature trees.
             </p>
-            <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+            <p className="mt-2 font-mono text-xs text-muted-foreground">
               {result.perHouseholdKg} kg × {households} households · {result.basis}
             </p>
           </div>

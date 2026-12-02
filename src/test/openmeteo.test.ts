@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAirQualityUrl,
+  buildGeocodingUrl,
   AIR_QUALITY_ENDPOINT,
+  GEOCODING_ENDPOINT,
   parseAirQuality,
   parseGeocoding,
 } from "@/lib/domain/openmeteo";
@@ -31,6 +33,15 @@ describe("buildAirQualityUrl", () => {
 
   it("requests timezone=auto", () => {
     expect(buildAirQualityUrl(0, 0)).toContain("timezone=auto");
+  });
+});
+
+describe("buildGeocodingUrl", () => {
+  it("builds a trimmed geocoding search URL with limit", () => {
+    const url = buildGeocodingUrl("  Lucknow  ");
+    expect(url).toContain(GEOCODING_ENDPOINT);
+    expect(url).toContain("name=Lucknow");
+    expect(url).toContain("count=6");
   });
 });
 

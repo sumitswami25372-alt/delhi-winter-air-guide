@@ -1,4 +1,4 @@
-import { categorizeAqi, findCleanestWindow, type HourlyPoint } from "./aqi";
+import { categorizeAqi, findNext24hCleanestWindow, type HourlyPoint } from "./aqi";
 import {
   collectiveImpact,
   commuteImpact,
@@ -46,8 +46,18 @@ export const BEDROOM_AREA_SQM = 14;
 export const HEATING_HOURS_PER_DAY = 4;
 export const HEATING_DAYS_PER_SEASON = 90;
 
-const CAR_MODES: TransportMode[] = ["car_petrol", "car_diesel", "car_cng"];
+const AQI_THRESHOLD_SENSITIVE = 100;
+const AQI_THRESHOLD_UNHEALTHY = 150;
+const CLEANEST_WINDOW_HOURS = 2;
+const VENTILATION_IMPROVEMENT_RATIO = 0.8;
+const SHORT_COMMUTE_BIKE_MAX_KM = 4;
+const CAR_SWITCH_SHARE = 0.4;
+const COMMUNITY_EXAMPLE_HOUSEHOLDS = 50;
+const COMMUNITY_EXAMPLE_KM = 12;
+const COMMUNITY_EXAMPLE_DAYS = 5;
+const CAR_MODES: readonly TransportMode[] = ["car_petrol", "car_diesel", "car_cng"];
 
+/** Format an ISO-like local timestamp string (`YYYY-MM-DDTHH:mm`) as a 12-hour label. */
 export function formatHour(isoLocal: string): string {
   // Extract hour portion (HH) from an ISO‑like local datetime string.
   // Guard against non‑ISO inputs where slice may return an empty string.
@@ -59,22 +69,24 @@ export function formatHour(isoLocal: string): string {
   return `${h12} ${suffix}`;
 }
 
-export function buildRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
+function listSensitiveMembers(profile: Profile): string[] {
+  const h = profile.household;
+  const who: string[] = [];
+  if (h.children > 0) who.push("children");
+  if (h.seniors > 0) who.push("older family members");
+  if (h.pregnant) who.push("the pregnant family member");
+  if (h.respiratoryCondition) who.push("anyone with asthma or lung disease");
+  if (h.heartCondition) who.push("anyone with a heart condition");
+  return who;
+}
+
+function buildHealthRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
   const recs: Recommendation[] = [];
   const aqi = air.current.aqi;
   const cat = categorizeAqi(aqi);
-  const sensitive = hasSensitiveMembers(profile);
-  const h = profile.household;
-  const next24 = air.hourly.slice(0, 24);
 
-  // ---- Health ----
-  if (aqi > 100 && sensitive) {
-    const who: string[] = [];
-    if (h.children > 0) who.push("children");
-    if (h.seniors > 0) who.push("older family members");
-    if (h.pregnant) who.push("the pregnant family member");
-    if (h.respiratoryCondition) who.push("anyone with asthma or lung disease");
-    if (h.heartCondition) who.push("anyone with a heart condition");
+  if (aqi > AQI_THRESHOLD_SENSITIVE && hasSensitiveMembers(profile)) {
+    const who = listSensitiveMembers(profile);
     recs.push({
       id: "health-sensitive",
       category: "health",
@@ -84,7 +96,7 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "Fine particles (PM2.5) reach deep into the lungs and bloodstream; children breathe more air per kg of body weight, and older adults and people with heart or lung disease are most at risk.",
     });
   }
-  if (aqi > 150) {
+  if (aqi > AQI_THRESHOLD_UNHEALTHY) {
     recs.push({
       id: "health-mask",
       category: "health",
@@ -95,7 +107,7 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "A good seal matters more than the brand: gaps at the nose or cheeks let unfiltered air bypass the filter.",
     });
   }
-  if (h.respiratoryCondition && aqi > 100) {
+  if (profile.household.respiratoryCondition && aqi > AQI_THRESHOLD_SENSITIVE) {
     recs.push({
       id: "health-asthma",
       category: "health",
@@ -106,11 +118,16 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "Early use of a reliever and following a doctor's plan prevents many emergency visits during pollution spikes.",
     });
   }
+  return recs;
+}
 
-  // ---- Routine ----
-  const window = findCleanestWindow(next24, 2);
+function buildRoutineRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
+  const recs: Recommendation[] = [];
+  const aqi = air.current.aqi;
+  const window = findNext24hCleanestWindow(air.hourly, CLEANEST_WINDOW_HOURS);
+
   if (profile.lifestyle.exercisesOutdoors) {
-    if (aqi > 150) {
+    if (aqi > AQI_THRESHOLD_UNHEALTHY) {
       recs.push({
         id: "routine-exercise-indoor",
         category: "routine",
@@ -131,7 +148,7 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
     }
   }
   if (window) {
-    const ventilationOk = window.avgPm25 < air.current.pm25 * 0.8;
+    const ventilationOk = window.avgPm25 < air.current.pm25 * VENTILATION_IMPROVEMENT_RATIO;
     recs.push({
       id: "routine-ventilate",
       category: "routine",
@@ -145,7 +162,7 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "Homes still need fresh air to clear CO₂ and moisture; timing it to the cleanest hours lets less smog in.",
     });
   }
-  if (h.children > 0 && aqi > 100) {
+  if (profile.household.children > 0 && aqi > AQI_THRESHOLD_SENSITIVE) {
     recs.push({
       id: "routine-school-route",
       category: "routine",
@@ -156,11 +173,16 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "Traffic pollution drops sharply within tens of metres of a busy road.",
     });
   }
+  return recs;
+}
 
-  // ---- Indoor ----
+function buildIndoorRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
+  const recs: Recommendation[] = [];
+  const aqi = air.current.aqi;
   const bedroomVolume = BEDROOM_AREA_SQM * profile.home.ceilingHeightM;
   const neededCadr = recommendedCadr(bedroomVolume);
-  if (!profile.home.hasPurifier && aqi > 100) {
+
+  if (!profile.home.hasPurifier && aqi > AQI_THRESHOLD_SENSITIVE) {
     const model = steadyStateIndoorPm25({
       outdoorPm25: air.current.pm25,
       roomVolumeM3: bedroomVolume,
@@ -198,7 +220,7 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
     recs.push({
       id: "indoor-incense",
       category: "indoor",
-      priority: aqi > 150 ? 1 : 2,
+      priority: aqi > AQI_THRESHOLD_UNHEALTHY ? 1 : 2,
       title: "Pause incense, dhoop and candles on smog days",
       detail:
         "Use electric diyas or LED candles, or burn incense briefly near an open window during the cleanest hours.",
@@ -215,6 +237,23 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       why: "Second-hand smoke is one of the largest indoor PM2.5 sources and especially harms children.",
     });
   }
+  if (profile.home.cookingFuel !== "biomass" && profile.home.cookingFuel !== "kerosene") {
+    recs.push({
+      id: "indoor-cooking-ventilation",
+      category: "indoor",
+      priority: 3,
+      title: "Run the kitchen exhaust and use lids while cooking",
+      detail:
+        "Frying and tadka create bursts of fine particles. Prefer steaming, pressure-cooking or baking on bad-air days.",
+      why: "Cooking can briefly push kitchen PM2.5 far above outdoor levels; capture at the source is most effective.",
+    });
+  }
+  return recs;
+}
+
+function buildAlternativeRecommendations(profile: Profile): Recommendation[] {
+  const recs: Recommendation[] = [];
+
   if (profile.home.cookingFuel === "biomass" || profile.home.cookingFuel === "kerosene") {
     recs.push({
       id: "indoor-cooking-fuel",
@@ -224,16 +263,6 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
       detail:
         "Clean cooking fuels remove the single biggest source of household smoke. Use a lid and the exhaust fan while frying.",
       why: "WHO estimates household air pollution from polluting fuels causes millions of premature deaths each year; women and children near the stove are most exposed.",
-    });
-  } else {
-    recs.push({
-      id: "indoor-cooking-ventilation",
-      category: "indoor",
-      priority: 3,
-      title: "Run the kitchen exhaust and use lids while cooking",
-      detail:
-        "Frying and tadka create bursts of fine particles. Prefer steaming, pressure-cooking or baking on bad-air days.",
-      why: "Cooking can briefly push kitchen PM2.5 far above outdoor levels; capture at the source is most effective.",
     });
   }
   if (INDOOR_COMBUSTION_HEATING.includes(profile.home.heating)) {
@@ -262,11 +291,10 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
     });
   }
 
-  // ---- Alternatives: commute ----
   const { mode, oneWayKm, daysPerWeek } = profile.commute;
   if (CAR_MODES.includes(mode) || mode === "motorbike") {
-    const target: TransportMode = oneWayKm <= 4 ? "bicycle" : "metro_rail";
-    const sw = commuteSwitchImpact(mode, target, oneWayKm, daysPerWeek, 0.4);
+    const target: TransportMode = oneWayKm <= SHORT_COMMUTE_BIKE_MAX_KM ? "bicycle" : "metro_rail";
+    const sw = commuteSwitchImpact(mode, target, oneWayKm, daysPerWeek, CAR_SWITCH_SHARE);
     recs.push({
       id: "alt-commute",
       category: "alternative",
@@ -280,52 +308,69 @@ export function buildRecommendations(air: AirSnapshot, profile: Profile): Recomm
         formula: "40% of trips × (car factor − new-mode factor) × annual km",
       },
     });
-    if (CAR_MODES.includes(mode)) {
-      const perPerson = commuteImpact(mode, oneWayKm, daysPerWeek).annualCo2Kg / 2;
-      recs.push({
-        id: "community-carpool",
-        category: "community",
-        priority: 3,
-        title: "Start a carpool with a neighbour or colleague",
-        detail: "Sharing one car between two commuters halves the emissions per person.",
-        why: "Fewer cars on the road also means less congestion and idling — the worst-polluting driving.",
-        impact: { label: "Saved per person per year", value: `≈ ${Math.round(perPerson)} kg CO₂` },
-      });
-    }
+  }
+  return recs;
+}
+
+function buildCommunityRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
+  const recs: Recommendation[] = [];
+  const { mode, oneWayKm, daysPerWeek } = profile.commute;
+
+  if (CAR_MODES.includes(mode)) {
+    const perPerson = commuteImpact(mode, oneWayKm, daysPerWeek).annualCo2Kg / 2;
+    recs.push({
+      id: "community-carpool",
+      category: "community",
+      priority: 3,
+      title: "Start a carpool with a neighbour or colleague",
+      detail: "Sharing one car between two commuters halves the emissions per person.",
+      why: "Fewer cars on the road also means less congestion and idling — the worst-polluting driving.",
+      impact: { label: "Saved per person per year", value: `≈ ${Math.round(perPerson)} kg CO₂` },
+    });
   }
 
-  // ---- Community ----
   recs.push({
     id: "community-no-burning",
     category: "community",
-    priority: aqi > 150 ? 2 : 3,
+    priority: air.current.aqi > AQI_THRESHOLD_UNHEALTHY ? 2 : 3,
     title: "Agree a no-burning pact in your colony or building",
     detail:
       "Ask neighbours, guards and maintenance staff to compost leaves and avoid burning rubbish; offer heaters instead of night-time bonfires.",
     why: "Open burning releases smoke at street level, right where people breathe.",
   });
+
   const communitySwitch = commuteSwitchImpact(
     "car_petrol",
     "metro_rail",
-    12,
-    5,
-    0.4,
+    COMMUNITY_EXAMPLE_KM,
+    COMMUNITY_EXAMPLE_DAYS,
+    CAR_SWITCH_SHARE,
   ).annualCo2SavedKg;
   recs.push({
     id: "community-collective",
     category: "community",
     priority: 3,
-    title: "Invite 50 households to go car-free twice a week",
+    title: `Invite ${COMMUNITY_EXAMPLE_HOUSEHOLDS} households to go car-free twice a week`,
     detail: "Share this plan with your residents' association, school WhatsApp group or office.",
     why: "Individual changes are small; neighbourhood-wide changes measurably cut traffic emissions on your streets.",
     impact: {
-      label: "50 households, 12 km petrol-car commute → metro 2 days a week",
-      value: `≈ ${collectiveImpact(communitySwitch, 50)} kg CO₂ / year`,
-      formula: `${communitySwitch} kg × 50 households`,
+      label: `${COMMUNITY_EXAMPLE_HOUSEHOLDS} households, ${COMMUNITY_EXAMPLE_KM} km petrol-car commute → metro 2 days a week`,
+      value: `≈ ${collectiveImpact(communitySwitch, COMMUNITY_EXAMPLE_HOUSEHOLDS)} kg CO₂ / year`,
+      formula: `${communitySwitch} kg × ${COMMUNITY_EXAMPLE_HOUSEHOLDS} households`,
     },
   });
+  return recs;
+}
 
-  return recs.sort((a, b) => a.priority - b.priority);
+/** Generate prioritized, personalized recommendations across all 5 categories. */
+export function buildRecommendations(air: AirSnapshot, profile: Profile): Recommendation[] {
+  return [
+    ...buildHealthRecommendations(air, profile),
+    ...buildRoutineRecommendations(air, profile),
+    ...buildIndoorRecommendations(air, profile),
+    ...buildAlternativeRecommendations(profile),
+    ...buildCommunityRecommendations(air, profile),
+  ].sort((a, b) => a.priority - b.priority);
 }
 
 export interface PlanBlock {

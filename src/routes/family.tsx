@@ -7,8 +7,10 @@ import { PageHeader } from "@/components/app/site-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useAirQuality } from "@/hooks/use-air-quality";
 import { memberGuidance } from "@/lib/domain/family";
+import { clampInt, clampNumber } from "@/lib/domain/number";
 import {
   COOKING_FUELS,
   COOKING_LABELS,
@@ -42,8 +44,6 @@ export const Route = createFileRoute("/family")({
   component: FamilyPage,
 });
 
-const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
-
 function Field({ label, children, id }: { label: string; id: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -64,15 +64,15 @@ function Check({
 }) {
   const id = useId();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-h-11 items-center gap-2.5">
       <input
         id={id}
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-4 accent-primary"
+        className="size-5 accent-primary"
       />
-      <Label htmlFor={id} className="font-normal">
+      <Label htmlFor={id} className="cursor-pointer py-2 font-normal">
         {label}
       </Label>
     </div>
@@ -102,7 +102,6 @@ function FamilyPage() {
 
   const set = <K extends keyof Profile>(key: K, patch: Partial<Profile[K]>) =>
     setDraft((d) => ({ ...d, [key]: { ...d[key], ...patch } }));
-  const int = (v: string, max: number) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -164,7 +163,7 @@ function FamilyPage() {
               min={0}
               max={20}
               value={draft.household.adults}
-              onChange={(e) => set("household", { adults: int(e.target.value, 20) })}
+              onChange={(e) => set("household", { adults: clampInt(e.target.value, 0, 20, 0) })}
             />
           </Field>
           <Field label="Children (under 18)" id={id.children}>
@@ -174,7 +173,7 @@ function FamilyPage() {
               min={0}
               max={20}
               value={draft.household.children}
-              onChange={(e) => set("household", { children: int(e.target.value, 20) })}
+              onChange={(e) => set("household", { children: clampInt(e.target.value, 0, 20, 0) })}
             />
           </Field>
           <Field label="Seniors (65+)" id={id.seniors}>
@@ -184,7 +183,7 @@ function FamilyPage() {
               min={0}
               max={20}
               value={draft.household.seniors}
-              onChange={(e) => set("household", { seniors: int(e.target.value, 20) })}
+              onChange={(e) => set("household", { seniors: clampInt(e.target.value, 0, 20, 0) })}
             />
           </Field>
           <div className="grid gap-2 sm:col-span-3 sm:grid-cols-2">
@@ -220,9 +219,7 @@ function FamilyPage() {
               min={5}
               max={1000}
               value={draft.home.areaSqm}
-              onChange={(e) =>
-                set("home", { areaSqm: Math.min(1000, Math.max(5, Number(e.target.value) || 5)) })
-              }
+              onChange={(e) => set("home", { areaSqm: clampNumber(e.target.value, 5, 1000, 5) })}
             />
           </Field>
           <Field label="Ceiling height (m)" id={id.height}>
@@ -235,15 +232,14 @@ function FamilyPage() {
               value={draft.home.ceilingHeightM}
               onChange={(e) =>
                 set("home", {
-                  ceilingHeightM: Math.min(6, Math.max(2, Number(e.target.value) || 2)),
+                  ceilingHeightM: clampNumber(e.target.value, 2, 6, 2),
                 })
               }
             />
           </Field>
           <Field label="Heating" id={id.heating}>
-            <select
+            <NativeSelect
               id={id.heating}
-              className={selectClass}
               value={draft.home.heating}
               onChange={(e) =>
                 set("home", { heating: e.target.value as Profile["home"]["heating"] })
@@ -254,12 +250,11 @@ function FamilyPage() {
                   {HEATING_LABELS[h]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Cooking fuel" id={id.cooking}>
-            <select
+            <NativeSelect
               id={id.cooking}
-              className={selectClass}
               value={draft.home.cookingFuel}
               onChange={(e) =>
                 set("home", { cookingFuel: e.target.value as Profile["home"]["cookingFuel"] })
@@ -270,7 +265,7 @@ function FamilyPage() {
                   {COOKING_LABELS[c]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <div className="space-y-2 sm:col-span-2">
             <Check
@@ -286,7 +281,9 @@ function FamilyPage() {
                   min={0}
                   max={2000}
                   value={draft.home.purifierCadrM3h}
-                  onChange={(e) => set("home", { purifierCadrM3h: int(e.target.value, 2000) })}
+                  onChange={(e) =>
+                    set("home", { purifierCadrM3h: clampInt(e.target.value, 0, 2000, 0) })
+                  }
                 />
               </Field>
             ) : null}
@@ -306,9 +303,8 @@ function FamilyPage() {
         <fieldset className="paper grid gap-4 p-5 sm:grid-cols-3">
           <legend className="px-1 font-semibold">Getting around and exercise</legend>
           <Field label="Main commute" id={id.mode}>
-            <select
+            <NativeSelect
               id={id.mode}
-              className={selectClass}
               value={draft.commute.mode}
               onChange={(e) =>
                 set("commute", { mode: e.target.value as Profile["commute"]["mode"] })
@@ -319,7 +315,7 @@ function FamilyPage() {
                   {TRANSPORT_LABELS[m]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="One-way distance (km)" id={id.km}>
             <Input
@@ -330,7 +326,7 @@ function FamilyPage() {
               value={draft.commute.oneWayKm}
               onChange={(e) =>
                 set("commute", {
-                  oneWayKm: Math.min(200, Math.max(0, Number(e.target.value) || 0)),
+                  oneWayKm: clampNumber(e.target.value, 0, 200, 0),
                 })
               }
             />
@@ -342,7 +338,7 @@ function FamilyPage() {
               min={0}
               max={7}
               value={draft.commute.daysPerWeek}
-              onChange={(e) => set("commute", { daysPerWeek: int(e.target.value, 7) })}
+              onChange={(e) => set("commute", { daysPerWeek: clampInt(e.target.value, 0, 7, 0) })}
             />
           </Field>
           <Check
@@ -351,9 +347,8 @@ function FamilyPage() {
             onChange={(v) => set("lifestyle", { exercisesOutdoors: v })}
           />
           <Field label="Usual exercise time" id={id.time}>
-            <select
+            <NativeSelect
               id={id.time}
-              className={selectClass}
               value={draft.lifestyle.exerciseTime}
               onChange={(e) =>
                 set("lifestyle", {
@@ -364,7 +359,7 @@ function FamilyPage() {
               <option value="morning">Morning</option>
               <option value="evening">Evening</option>
               <option value="anytime">Any time</option>
-            </select>
+            </NativeSelect>
           </Field>
         </fieldset>
 

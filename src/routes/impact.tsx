@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/app/site-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   commuteImpact,
   heatingCo2PerHour,
@@ -11,6 +13,7 @@ import {
   treeEquivalent,
   WORK_WEEKS_PER_YEAR,
 } from "@/lib/domain/impact";
+import { clampInt, clampNumber } from "@/lib/domain/number";
 import { HEATING_DAYS_PER_SEASON, HEATING_HOURS_PER_DAY } from "@/lib/domain/recommendations";
 import {
   HEATING_LABELS,
@@ -82,18 +85,17 @@ function ImpactPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor={ids.mode}>Current mode</Label>
-            <select
+            <NativeSelect
               id={ids.mode}
               value={mode}
               onChange={(e) => setMode(e.target.value as TransportMode)}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
               {TRANSPORT_MODES.map((m) => (
                 <option key={m} value={m}>
                   {TRANSPORT_LABELS[m]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={ids.km}>One-way distance (km)</Label>
@@ -104,7 +106,7 @@ function ImpactPage() {
               min={0}
               max={200}
               value={km}
-              onChange={(e) => setKm(Math.min(200, Math.max(0, Number(e.target.value) || 0)))}
+              onChange={(e) => setKm(clampNumber(e.target.value, 0, 200, 0))}
             />
           </div>
           <div className="space-y-1.5">
@@ -116,9 +118,7 @@ function ImpactPage() {
               min={0}
               max={7}
               value={days}
-              onChange={(e) =>
-                setDays(Math.min(7, Math.max(0, Math.round(Number(e.target.value) || 0))))
-              }
+              onChange={(e) => setDays(clampInt(e.target.value, 0, 7, 0))}
             />
           </div>
         </div>
@@ -130,10 +130,11 @@ function ImpactPage() {
         </p>
         <button
           type="button"
-          className="mt-2 text-sm text-primary underline underline-offset-2"
-          onClick={() =>
-            update((p) => ({ ...p, commute: { mode, oneWayKm: km, daysPerWeek: days } }))
-          }
+          className="mt-2 inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-2"
+          onClick={() => {
+            update((p) => ({ ...p, commute: { mode, oneWayKm: km, daysPerWeek: days } }));
+            toast.success("Commute saved to your household profile.");
+          }}
         >
           Save this commute to my profile
         </button>

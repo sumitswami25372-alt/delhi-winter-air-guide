@@ -4,6 +4,7 @@ import {
   aqiSeverity,
   categorizeAqi,
   findCleanestWindow,
+  findNext24hCleanestWindow,
   pm25TimesWhoGuideline,
   WHO_PM25_24H,
   type HourlyPoint,
@@ -155,5 +156,12 @@ describe("findCleanestWindow", () => {
     const points = makePoints([10, 11, 12]);
     const result = findCleanestWindow(points, 3);
     expect(result!.avgPm25).toBe(11);
+  });
+
+  it("findNext24hCleanestWindow ignores cleaner hours beyond the first 24 hours", () => {
+    const first24 = makePoints(Array(24).fill(100));
+    const laterClean = makePoints([5, 5]);
+    const result = findNext24hCleanestWindow([...first24, ...laterClean]);
+    expect(result!.avgPm25).toBe(100);
   });
 });

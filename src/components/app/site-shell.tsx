@@ -40,7 +40,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                   <Link
                     to={n.to}
                     activeOptions={{ exact: n.to === "/" }}
-                    className="rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-secondary data-[status=active]:font-semibold data-[status=active]:text-foreground"
+                    className="inline-flex min-h-11 items-center rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-secondary data-[status=active]:font-semibold data-[status=active]:text-foreground"
                   >
                     {n.label}
                   </Link>
@@ -64,14 +64,17 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <a
               className="underline underline-offset-2 hover:text-foreground"
               href="https://open-meteo.com/"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               target="_blank"
             >
               Open-Meteo
             </a>
             . Guidance is general information, not medical advice.
           </p>
-          <Link to="/methodology" className="underline underline-offset-2 hover:text-foreground">
+          <Link
+            to="/methodology"
+            className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
+          >
             Methodology &amp; privacy
           </Link>
         </div>

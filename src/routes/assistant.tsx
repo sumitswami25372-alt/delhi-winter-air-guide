@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAirQuality } from "@/hooks/use-air-quality";
-import { findCleanestWindow } from "@/lib/domain/aqi";
+import { findNext24hCleanestWindow } from "@/lib/domain/aqi";
 import { MAX_MESSAGE_CHARS, MAX_MESSAGES, type ChatRequest } from "@/lib/domain/chat";
 import { formatHour } from "@/lib/domain/recommendations";
 import { streamChat } from "@/lib/chat-client";
@@ -59,6 +59,7 @@ function AssistantPage() {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const inputId = useId();
   const hintId = useId();
 
@@ -69,7 +70,7 @@ function AssistantPage() {
 
   const airContext = (): ChatRequest["air"] => {
     if (!air.data) return null;
-    const w = findCleanestWindow(air.data.hourly.slice(0, 24), 2);
+    const w = findNext24hCleanestWindow(air.data.hourly);
     return {
       aqi: air.data.current.aqi,
       pm25: air.data.current.pm25,
@@ -90,6 +91,7 @@ function AssistantPage() {
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setBusy(true);
+    inputRef.current?.focus();
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -155,6 +157,7 @@ function AssistantPage() {
                   {SUGGESTIONS.map((s) => (
                     <li key={s}>
                       <Button
+                        type="button"
                         variant="secondary"
                         size="sm"
                         className="h-auto whitespace-normal py-1.5 text-left"
@@ -184,7 +187,7 @@ function AssistantPage() {
                     </p>
                     <span
                       aria-hidden="true"
-                      className="mb-1 flex items-center gap-1 text-[11px] opacity-70"
+                      className="mb-1 flex items-center gap-1 text-xs opacity-75"
                     >
                       {m.role === "user" ? <User className="size-3" /> : <Bot className="size-3" />}
                       {m.role === "user" ? "You" : "WinterShield"}
@@ -213,6 +216,7 @@ function AssistantPage() {
               Your question
             </Label>
             <Textarea
+              ref={inputRef}
               id={inputId}
               value={input}
               onChange={(e) => setInput(e.target.value)}

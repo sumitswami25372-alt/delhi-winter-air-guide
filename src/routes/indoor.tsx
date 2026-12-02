@@ -3,8 +3,10 @@ import { useId, useState } from "react";
 import { PageHeader } from "@/components/app/site-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useAirQuality } from "@/hooks/use-air-quality";
 import { recommendedCadr, steadyStateIndoorPm25 } from "@/lib/domain/impact";
+import { clampNumber } from "@/lib/domain/number";
 import { useProfile } from "@/lib/profile-store";
 
 export const Route = createFileRoute("/indoor")({
@@ -103,12 +105,6 @@ function IndoorPage() {
   });
   const needed = recommendedCadr(volume);
 
-  const num = (v: string, min: number, max: number, fallback: number) => {
-    const n = Number(v);
-    // Allow free typing; the model clamps values to realistic ranges below.
-    return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : fallback;
-  };
-
   return (
     <>
       <PageHeader
@@ -135,7 +131,7 @@ function IndoorPage() {
                 min={4}
                 max={200}
                 value={area}
-                onChange={(e) => setArea(num(e.target.value, 4, 200, area))}
+                onChange={(e) => setArea(clampNumber(e.target.value, 4, 200, area))}
               />
             </div>
             <div className="space-y-1.5">
@@ -148,7 +144,7 @@ function IndoorPage() {
                 min={2}
                 max={6}
                 value={height}
-                onChange={(e) => setHeight(num(e.target.value, 2, 6, height))}
+                onChange={(e) => setHeight(clampNumber(e.target.value, 2, 6, height))}
               />
             </div>
             <div className="space-y-1.5">
@@ -160,7 +156,7 @@ function IndoorPage() {
                 min={0}
                 max={2000}
                 value={cadr}
-                onChange={(e) => setCadr(num(e.target.value, 0, 2000, cadr))}
+                onChange={(e) => setCadr(clampNumber(e.target.value, 0, 2000, cadr))}
               />
             </div>
             <div className="space-y-1.5">
@@ -172,23 +168,22 @@ function IndoorPage() {
                 min={0}
                 max={2000}
                 value={outdoor}
-                onChange={(e) => setOutdoorOverride(num(e.target.value, 0, 2000, outdoor))}
+                onChange={(e) => setOutdoorOverride(clampNumber(e.target.value, 0, 2000, outdoor))}
               />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label htmlFor={ids.ach}>How airtight is the room?</Label>
-              <select
+              <NativeSelect
                 id={ids.ach}
                 value={ach}
                 onChange={(e) => setAch(Number(e.target.value))}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 {ACH_PRESETS.map((p) => (
                   <option key={p.value} value={p.value}>
                     {p.label} — {p.value} air changes/h
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
         </div>
@@ -211,7 +206,7 @@ function IndoorPage() {
             {Math.round(volume)} m³ room, aim for at least{" "}
             <strong className="font-mono">{needed} m³/h</strong> CADR.
           </p>
-          <p className="mt-3 font-mono text-[11px] text-muted-foreground">
+          <p className="mt-3 font-mono text-xs text-muted-foreground">
             C_in = P·a·C_out ÷ (a + k + CADR/V) = {withP.formula} ; P = 1, k = 0.2/h
           </p>
           <p className="mt-2 text-xs text-muted-foreground">

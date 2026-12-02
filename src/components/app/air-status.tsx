@@ -2,7 +2,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { categorizeAqi, findCleanestWindow, pm25TimesWhoGuideline } from "@/lib/domain/aqi";
+import { categorizeAqi, findNext24hCleanestWindow, pm25TimesWhoGuideline } from "@/lib/domain/aqi";
 import { formatHour, type AirSnapshot } from "@/lib/domain/recommendations";
 import type { Place } from "@/lib/domain/profile";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function AirStatus({ place, query }: { place: Place; query: UseQueryResul
         <p className="text-sm text-muted-foreground">
           Recommendations need live readings. Check your connection and try again.
         </p>
-        <Button variant="outline" onClick={() => query.refetch()}>
+        <Button type="button" variant="outline" onClick={() => query.refetch()}>
           <RefreshCw aria-hidden="true" /> Try again
         </Button>
       </section>
@@ -57,7 +57,7 @@ export function AirStatus({ place, query }: { place: Place; query: UseQueryResul
   }
   const air = query.data;
   const cat = categorizeAqi(air.current.aqi);
-  const window = findCleanestWindow(air.hourly.slice(0, 24), 2);
+  const window = findNext24hCleanestWindow(air.hourly);
   return (
     <section aria-labelledby="air-now" className="paper overflow-hidden">
       <div className={cn("relative px-6 py-6", AQI_CLASSES[cat.level])}>

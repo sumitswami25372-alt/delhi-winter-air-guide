@@ -1,14 +1,22 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import { LocateFixed, MapPin, Search } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { searchPlaces } from "@/lib/air.functions";
 import type { Place } from "@/lib/domain/profile";
 
-export function LocationPicker({ onSelect }: { onSelect: (place: Place) => void }) {
+export function LocationPicker({
+  onSelect,
+  onCancel,
+  autoFocus = false,
+}: {
+  onSelect: (place: Place) => void;
+  onCancel?: () => void;
+  autoFocus?: boolean;
+}) {
   const search = useServerFn(searchPlaces);
   const [query, setQuery] = useState("");
   const [geoError, setGeoError] = useState<string | null>(null);
@@ -41,8 +49,15 @@ export function LocationPicker({ onSelect }: { onSelect: (place: Place) => void 
     );
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && onCancel) {
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" onKeyDown={onKeyDown}>
       <form
         onSubmit={submit}
         className="flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -56,6 +71,7 @@ export function LocationPicker({ onSelect }: { onSelect: (place: Place) => void 
             onChange={(e) => setQuery(e.target.value)}
             placeholder="e.g. Lahore, Kathmandu, Lucknow"
             autoComplete="off"
+            autoFocus={autoFocus}
             aria-describedby={statusId}
             maxLength={80}
           />
@@ -92,7 +108,7 @@ export function LocationPicker({ onSelect }: { onSelect: (place: Place) => void 
                   mutation.reset();
                   setQuery("");
                 }}
-                className="flex w-full items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm hover:bg-secondary"
+                className="flex min-h-11 w-full items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm hover:bg-secondary"
               >
                 <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
                 <span>

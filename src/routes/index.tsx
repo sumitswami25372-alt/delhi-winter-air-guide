@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AirStatus } from "@/components/app/air-status";
+import { ErrorBoundary } from "@/components/app/error-boundary";
 import { ForecastChart } from "@/components/app/forecast-chart";
 import { LocationPicker } from "@/components/app/location-picker";
 import { RecommendationCard } from "@/components/app/recommendation-card";
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/")({
 function TodayPage() {
   const { profile, update } = useProfile();
   const [changing, setChanging] = useState(false);
+  const toggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const air = useAirQuality(profile.location);
 
   const plan = useMemo(
@@ -63,6 +65,8 @@ function TodayPage() {
           Showing <strong className="text-foreground">{profile.location.name}</strong>
         </p>
         <Button
+          ref={toggleBtnRef}
+          type="button"
           variant="outline"
           size="sm"
           aria-expanded={changing}
@@ -70,16 +74,25 @@ function TodayPage() {
         >
           {changing ? "Close" : "Change location"}
         </Button>
-        <Link to="/family" className="text-sm text-primary underline underline-offset-2">
+        <Link
+          to="/family"
+          className="inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-2"
+        >
           Edit household profile
         </Link>
       </div>
       {changing ? (
         <div className="paper mb-6 p-5">
           <LocationPicker
+            autoFocus
+            onCancel={() => {
+              setChanging(false);
+              toggleBtnRef.current?.focus();
+            }}
             onSelect={(place) => {
               update((p) => ({ ...p, location: place }));
               setChanging(false);
+              toggleBtnRef.current?.focus();
             }}
           />
         </div>
@@ -101,7 +114,12 @@ function TodayPage() {
               Forecast could not be loaded. Please refresh or try again later.
             </p>
           ) : air.data ? (
-            <ForecastChart points={air.data.hourly} />
+            <ErrorBoundary
+              boundaryName="forecast_chart"
+              fallbackTitle="Hourly forecast chart unavailable"
+            >
+              <ForecastChart points={air.data.hourly} />
+            </ErrorBoundary>
           ) : (
             <p className="text-sm text-muted-foreground">No forecast data available.</p>
           )}
